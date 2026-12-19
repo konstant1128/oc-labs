@@ -7,6 +7,7 @@
 #include <string>
 #include <iomanip>
 #include <stdexcept>
+#include <psapi.h>
 
 static size_t parse_num(const std::string& s) {
     if (s.empty() || s[0] == '-')
@@ -211,6 +212,16 @@ static void cmd_mode(std::istringstream& iss) {
     else throw std::runtime_error("неизвестный режим: " + m);
 }
 
+static void cmd_ws(std::istringstream& iss) {
+    PROCESS_MEMORY_COUNTERS pmc{};
+    if (GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) {
+        std::cout << "Working Set: " << pmc.WorkingSetSize / 1024 << " KB ("
+                  << pmc.WorkingSetSize << " bytes)\n";
+    } else {
+        std::cout << "GetProcessMemoryInfo не удался\n";
+    }
+}
+
 
 static void print_help() {
     std::cout <<
@@ -228,6 +239,7 @@ static void print_help() {
         "  poke  <индекс> <байт>    запись страницы окна напрямую (эксперименты)\n"
         "  maps                     карта окна модели + метрика F\n"
         "  procs                    список процессов и их VA\n"
+        "  ws                       показать размер рабочего множества (эксперимент 4)\n"
         "  help | quit\n";
 }
 
@@ -269,6 +281,7 @@ int main() {
             else if (cmd == "peek")    cmd_peek(iss);
             else if (cmd == "poke")    cmd_poke(iss);
             else if (cmd == "maps")    print_maps();
+            else if (cmd == "ws")      cmd_ws(iss);
             else if (cmd == "procs")   print_procs();
             else std::cout << "неизвестная команда: " << cmd << "\n";
         } catch (const std::exception& e) {
