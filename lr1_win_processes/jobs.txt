@@ -1,0 +1,3 @@
+P1 cpu 800 io 200 cpu 100
+P2 cpu 400
+P3 cpu 100 io 400 cpu 100
