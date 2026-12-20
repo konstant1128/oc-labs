@@ -1,2 +1,8 @@
 .vscode/
 *.exe
+build/
+data/
+out/
+*.o
+*.exe
+.vscode/ipch/

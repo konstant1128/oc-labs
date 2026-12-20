@@ -1,0 +1,4 @@
+@echo off
+cd /d "%~dp0"
+if exist build rmdir /s /q build
+echo [OK] build\ removed
