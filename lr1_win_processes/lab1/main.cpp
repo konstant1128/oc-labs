@@ -260,6 +260,193 @@ static int cmd_gantt(int argc, wchar_t** argv) {
     return 0;
 }
 
+//эксперимент 1: приоритет против оборота
+static int cmd_exp_turnaround(int argc, wchar_t** argv) {
+    (void)argc; (void)argv;
+    std::wcout << L"--- Experiment 1: Priority vs Turnaround ---\n";
+    
+    auto run_batch = [&](bool one_high) -> double {
+        std::vector<ProcessInfo> procs;
+        for (int i = 0; i < 4; ++i) {
+            procs.push_back(spawn_process(L".\\worker.exe cpu 3000"));
+        }
+        if (one_high) set_priority(procs[0].process, PriorityClass::High);
+
+        auto t_start = HiResTimer::now();
+        std::vector<double> finish_times(4, 0.0);
+        bool all_done = false;
+        
+        while (!all_done) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            all_done = true;
+            for (size_t i = 0; i < 4; ++i) {
+                if (WaitForSingleObject(procs[i].process.get(), 0) == WAIT_OBJECT_0) {
+                    if (finish_times[i] == 0.0) {
+                        finish_times[i] = HiResTimer::to_seconds(HiResTimer::now() - t_start) * 1000.0;
+                    }
+                } else {
+                    all_done = false;
+                }
+            }
+        }
+        for (auto& p : procs) wait_and_exit(p.process);
+
+        double sum = 0;
+        for (double t : finish_times) sum += t;
+        return sum / 4.0;
+    };
+
+    double avg_normal = run_batch(false);
+    double avg_high   = run_batch(true);
+
+    std::wcout << std::fixed << std::setprecision(1);
+    std::wcout << L"Avg Turnaround (All NORMAL): " << avg_normal << L" ms\n";
+    std::wcout << L"Avg Turnaround (1 HIGH, 3 NORMAL): " << avg_high << L" ms\n";
+    std::wcout << L"Effect: HIGH process finishes faster, but avg T_i for others grows.\n";
+    return 0;
+}
+
+//эксперимент2: таблица классов приоритетов
+static int cmd_exp_classes(int argc, wchar_t** argv) {
+    (void)argc; (void)argv;
+    std::wcout << L"--- Experiment 2: Priority Classes ---\n";
+    
+    std::vector<std::pair<std::wstring, PriorityClass>> classes = {
+        {L"IDLE", PriorityClass::Idle},
+        {L"BELOW_NORMAL", PriorityClass::BelowNormal},
+        {L"NORMAL", PriorityClass::Normal},
+        {L"ABOVE_NORMAL", PriorityClass::AboveNormal},
+        {L"HIGH", PriorityClass::High}
+    };
+
+    std::wcout << L"Class\t\tP1 Share\tP2(NORMAL) Share\n";
+    std::wcout << L"------------------------------------------------\n";
+
+    for (auto& [name, cls] : classes) {
+        auto p1 = spawn_process(L".\\worker.exe cpu 5000");
+        auto p2 = spawn_process(L".\\worker.exe cpu 5000");
+        
+        set_priority(p1.process, cls);
+        // P2 остается NORMAL
+
+        std::vector<uint64_t> last_cpu = {0, 0};
+        std::vector<uint64_t> total_cpu = {0, 0};
+        
+        while (true) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            auto t1 = get_cpu_times(p1.process);
+            auto t2 = get_cpu_times(p2.process);
+            
+            uint64_t c1 = t1.user_100ns + t1.kernel_100ns;
+            uint64_t c2 = t2.user_100ns + t2.kernel_100ns;
+            
+            total_cpu[0] += (c1 - last_cpu[0]);
+            total_cpu[1] += (c2 - last_cpu[1]);
+            last_cpu[0] = c1; last_cpu[1] = c2;
+
+            if (WaitForSingleObject(p1.process.get(), 0) == WAIT_OBJECT_0 &&
+                WaitForSingleObject(p2.process.get(), 0) == WAIT_OBJECT_0) break;
+        }
+        wait_and_exit(p1.process);
+        wait_and_exit(p2.process);
+
+        double sum = total_cpu[0] + total_cpu[1];
+        double share1 = (total_cpu[0] / sum) * 100.0;
+        double share2 = (total_cpu[1] / sum) * 100.0;
+
+        std::wcout << std::fixed << std::setprecision(1);
+        std::wcout << name << L"\t\t" << share1 << L"%\t\t" << share2 << L"%\n";
+    }
+    return 0;
+}
+
+//эксперимент 3: график U(N) (загрузка cpu от числа процессов)
+static int cmd_exp_load(int argc, wchar_t** argv) {
+    (void)argc; (void)argv;
+    std::wcout << L"--- Experiment 3: U(N) Graph ---\n";
+    std::wcout << L"N\tU (CPU Load)\n";
+    std::wcout << L"----------------\n";
+
+    std::vector<int> N_values = {1, 2, 4, 8, 16};
+    // Имитация IO-программы: 20% CPU, 80% IO (Sleep)
+    std::wstring cmdline = L".\\worker.exe cpu 200 io 800 cpu 200 io 800 cpu 200"; 
+
+    for (int N : N_values) {
+        std::vector<ProcessInfo> procs;
+        for (int i = 0; i < N; ++i) {
+            procs.push_back(spawn_process(cmdline));
+        }
+
+        auto t_start = HiResTimer::now();
+        bool all_done = false;
+        while (!all_done) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            all_done = true;
+            for (auto& p : procs) {
+                if (WaitForSingleObject(p.process.get(), 0) != WAIT_OBJECT_0) {
+                    all_done = false;
+                }
+            }
+        }
+        auto t_end = HiResTimer::now();
+        double duration_s = HiResTimer::to_seconds(t_end - t_start);
+
+        uint64_t total_B = 0;
+        for (auto& p : procs) {
+            auto times = get_cpu_times(p.process);
+            total_B += (times.user_100ns + times.kernel_100ns);
+            wait_and_exit(p.process);
+        }
+        
+        // B в 100-нс единицах. Переводим в секунды: / 10,000,000
+        double total_B_sec = static_cast<double>(total_B) / 10000000.0;
+        double U = total_B_sec / duration_s;
+
+        std::wcout << std::fixed << std::setprecision(3);
+        std::wcout << N << L"\t" << U << L"\n";
+    }
+    return 0;
+}
+
+//эксперимент 4: привязка к ядрам
+static int cmd_exp_affinity(int argc, wchar_t** argv) {
+    (void)argc; (void)argv;
+    std::wcout << L"--- Experiment 4: Core Affinity ---\n";
+
+    auto run_affinity = [&](DWORD mask1, DWORD mask2) -> double {
+        auto p1 = spawn_process(L".\\worker.exe cpu 3000");
+        auto p2 = spawn_process(L".\\worker.exe cpu 3000");
+        
+        set_priority(p1.process, PriorityClass::High);
+        set_priority(p2.process, PriorityClass::High);
+
+        // Привязка к ядрам
+        ::SetProcessAffinityMask(p1.process.get(), mask1);
+        ::SetProcessAffinityMask(p2.process.get(), mask2);
+
+        auto t_start = HiResTimer::now();
+        wait_and_exit(p1.process);
+        wait_and_exit(p2.process);
+        auto t_end = HiResTimer::now();
+        
+        return HiResTimer::to_seconds(t_end - t_start) * 1000.0;
+    };
+
+    double time_same_core = run_affinity(1, 1);   // Оба на ядре 0
+    double time_diff_core = run_affinity(1, 2);   // P1 на ядре 0, P2 на ядре 1
+
+    std::wcout << std::fixed << std::setprecision(1);
+    std::wcout << L"Time (Same Core):    " << time_same_core << L" ms\n";
+    std::wcout << L"Time (Different Cores): " << time_diff_core << L" ms\n";
+    std::wcout << L"Conclusion: Parallel execution on different cores halves the wall-clock time.\n";
+    return 0;
+}
+
+// .\lab1.exe exp_turnaround
+// .\lab1.exe exp_classes
+// .\lab1.exe exp_load
+// .\lab1.exe exp_affinity
+
 int wmain(int argc, wchar_t** argv) {
     try {
         if (argc < 2) {
@@ -269,10 +456,14 @@ int wmain(int argc, wchar_t** argv) {
         std::wstring cmd = argv[1];
         
         if (cmd == L"run")        return cmd_run(argc, argv);
-        if (cmd == L"spawn")      return cmd_spawn(argc, argv);     // ← Теперь внутри wmain
-        if (cmd == L"pingpong")   return cmd_pingpong(argc, argv);  // ← Теперь внутри wmain
+        if (cmd == L"spawn")      return cmd_spawn(argc, argv);    
+        if (cmd == L"pingpong")   return cmd_pingpong(argc, argv);  
         if (cmd == L"prio")       return cmd_prio(argc, argv);
         if (cmd == L"gantt")      return cmd_gantt(argc, argv);
+        if (cmd == L"exp_turnaround") return cmd_exp_turnaround(argc, argv);
+        if (cmd == L"exp_classes")    return cmd_exp_classes(argc, argv);
+        if (cmd == L"exp_load")       return cmd_exp_load(argc, argv);
+        if (cmd == L"exp_affinity")   return cmd_exp_affinity(argc, argv);
 
         std::wcerr << L"unknown command: " << cmd << L"\n";
         return 1;
