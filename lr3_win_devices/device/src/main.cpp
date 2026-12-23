@@ -5,6 +5,7 @@
 //   printer - устройство-приёмник для спулера (итерация 4).
 
 #include "stream_server.h"
+#include "printer_server.h"
 #include "util.h"
 
 #include <windows.h>
@@ -73,8 +74,11 @@ int wmain(int argc, wchar_t* argv[]) {
     }
 
     if (mode == L"printer") {
-        std::puts("Режим printer появится на итерации 4 (спулер).");
-        return 2;
+        device::PrinterCfg pcfg;
+        if (const wchar_t* v = OptValue(argc, argv, L"--pipe"))  pcfg.pipe = v;
+        if (const wchar_t* v = OptValue(argc, argv, L"--speed")) pcfg.speed_kbps = (int)ParseLong(v, pcfg.speed_kbps);
+        if (const wchar_t* v = OptValue(argc, argv, L"--out"))   pcfg.out_dir = v;
+        return device::RunPrinter(pcfg);
     }
 
     return Usage();

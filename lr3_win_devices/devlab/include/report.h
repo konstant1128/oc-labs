@@ -23,5 +23,6 @@ struct Report {
 void PrintOne(const Report& r);
 void PrintTable(const std::vector<Report>& rows);
 bool SaveCsv(const std::string& path, const std::vector<Report>& rows);
+bool AppendCsv(const std::string& path, const Report& r); //дописывает строку и заголовок при создании
 
 } // namespace report
