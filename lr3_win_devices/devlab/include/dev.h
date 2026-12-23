@@ -15,6 +15,8 @@ namespace dev {
         bool overlapped = false;
         unsigned long file_type = 0;
         std::string type_name;
+        std::string access;
+        std::wstring resolved;
         std::string error;
     };
     OpenResult Open(const std::wstring& path, bool overlapped);

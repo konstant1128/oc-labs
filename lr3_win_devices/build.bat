@@ -25,7 +25,7 @@ if errorlevel 1 goto :fail
 set "DEFS=-DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00"
 set "WARN=-Wall -Wextra -Wpedantic"
 set "CXXFLAGS=-std=c++17 %OPT% -g %WARN% %DEFS% -finput-charset=UTF-8 -fexec-charset=UTF-8"
-set "LDFLAGS=-municode -static -static-libgcc -static-libstdc++"
+set "LDFLAGS=-municode -static -static-libgcc -static-libstdc++ -lwinmm"
 
 call :build_proj device
 if errorlevel 1 goto :fail

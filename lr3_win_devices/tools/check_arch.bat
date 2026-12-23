@@ -15,7 +15,7 @@ set "BAD=0"
 
 for %%f in (devlab\include\*.h common\*.h devlab\src\main.cpp devlab\src\cli.cpp devlab\src\report.cpp common\*.cpp) do (
     if exist "%%f" (
-        for %%K in ("HANDLE " "CreateFile(" "ReadFile(" "WriteFile(" "CreateNamedPipe(" "ConnectNamedPipe(" "PeekNamedPipe(" "WaitForSingleObject(" "WaitForMultipleObjects(" "GetOverlappedResult(" "CreateEvent(" "CloseHandle(" "OVERLAPPED") do (
+        for %%K in ("HANDLE " "CreateFile(" "ReadFile(" "WriteFile(" "CreateNamedPipe(" "ConnectNamedPipe(" "PeekNamedPipe(" "WaitForSingleObject(" "WaitForMultipleObjects(" "GetOverlappedResult(" "CreateEvent(" "CloseHandle(" "OVERLAPPED ") do (
             findstr /c:"%%~K" "%%f" >nul 2>nul
             if not errorlevel 1 (
                 echo [ARCH] %%f contains "%%~K" - move handle work into dev/io/spool
